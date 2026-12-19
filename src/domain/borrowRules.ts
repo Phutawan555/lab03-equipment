@@ -1,6 +1,12 @@
-// กฎของระบบยืม-คืน (จาก Lab 2 ให้ไว้ ไม่ต้องแก้)
-// ทุกฟังก์ชันคืน array ใหม่ ไม่แก้ของเดิม จึงส่งผลลัพธ์ให้ setItems ได้ทันที
-// ทำผิดกฎจะ throw Error ที่มีข้อความให้แสดงบนหน้าจอ
+// กฎของระบบยืม-คืน (CP2–CP4)
+// ไฟล์นี้ไม่ใช้ document หรือ DOM จึงเทสได้ด้วย npm test
+//
+// ทุกฟังก์ชัน:
+// - รับ readonly Equipment[] และห้ามแก้ array หรือ object ที่รับเข้ามา
+// - คืน array ชุดใหม่ (ใช้ filter, map, spread)
+// - ทำผิดกฎให้ throw new Error("เหตุผลที่อ่านรู้เรื่อง")
+//
+// วิธีทำ: ลบบรรทัด return todo(...) ของฟังก์ชันนั้นทิ้ง แล้วเขียนโค้ดเอง
 import type { Equipment } from "../types";
 
 /** ยืมพร้อมกันได้ไม่เกินกี่ชิ้นต่อคน */
@@ -11,49 +17,121 @@ function countHeld(items: readonly Equipment[], userId: string): number {
   return items.filter((item) => item.borrowedBy === userId).length;
 }
 
-/** เฉพาะอุปกรณ์ที่ว่าง */
+// ---------- CP2 ----------
+
+/** คืนเฉพาะอุปกรณ์ที่ status เป็น "available" */
 export function listAvailable(items: readonly Equipment[]): Equipment[] {
   return items.filter((item) => item.status === "available");
 }
 
-/** ยืมได้ไหม: มีอุปกรณ์นี้ ว่างอยู่ และถือไว้ไม่ถึง MAX_BORROW ชิ้น */
+/**
+ * ยืมได้เมื่อครบทั้งสามข้อ:
+ * 1. มีอุปกรณ์ id นี้อยู่ (ใช้ find แล้วเช็ค undefined)
+ * 2. อุปกรณ์ชิ้นนั้นว่าง
+ * 3. userId ถือไว้ไม่ถึง MAX_BORROW ชิ้น (ใช้ countHeld)
+ * ไม่ผ่านข้อไหนให้ return false (ไม่ต้อง throw)
+ */
 export function canBorrow(items: readonly Equipment[], id: number, userId: string): boolean {
-  const item = items.find((it) => it.id === id);
-  if (item === undefined) return false;
-  if (item.status !== "available") return false;
+  const target = items.find((item) => item.id === id);
+  if (target === undefined) {
+    return false;
+  }
+
+  if (target.status !== "available") {
+    return false;
+  }
+
   return countHeld(items, userId) < MAX_BORROW;
 }
 
-/** ยืม: ผิดกฎจะ throw */
-export function borrowItem(items: readonly Equipment[], id: number, userId: string): Equipment[] {
+// ---------- CP3 ----------
+
+/**
+ * คืน array ใหม่ที่ชิ้น id นี้เป็น "borrowed" และ borrowedBy = userId
+ * ถ้า canBorrow เป็น false ให้ throw
+ */
+export function borrowItem(
+  items: readonly Equipment[],
+  id: number,
+  userId: string,
+): Equipment[] {
   if (!canBorrow(items, id, userId)) {
-    throw new Error(`ยืมไม่ได้: ไม่มีอุปกรณ์นี้ ถูกยืมไปแล้ว หรือยืมครบ ${MAX_BORROW} ชิ้นแล้ว`);
+    throw new Error(`ไม่สามารถยืมอุปกรณ์รหัส ${id} ได้`);
   }
-  return items.map((item) =>
-    item.id === id ? { ...item, status: "borrowed", borrowedBy: userId } : item,
-  );
+
+  return items.map((item) => {
+    if (item.id !== id) {
+      return item;
+    }
+
+    return {
+      ...item,
+      status: "borrowed",
+      borrowedBy: userId,
+    };
+  });
 }
 
-/** คืน: ไม่มีอุปกรณ์นี้ หรือไม่ได้ถูกยืมอยู่ จะ throw */
-export function returnItem(items: readonly Equipment[], id: number): Equipment[] {
-  const item = items.find((it) => it.id === id);
-  if (item === undefined || item.status !== "borrowed") {
-    throw new Error("คืนไม่ได้: ไม่มีอุปกรณ์นี้ หรือไม่ได้ถูกยืมอยู่");
+/**
+ * คืน array ใหม่ที่ชิ้น id นี้กลับเป็น "available" และไม่มี borrowedBy
+ * ถ้าไม่มี id นี้ หรือชิ้นนั้นไม่ได้ถูกยืมอยู่ ให้ throw
+ */
+export function returnItem(
+  items: readonly Equipment[],
+  id: number,
+): Equipment[] {
+  const target = items.find((item) => item.id === id);
+  if (target === undefined) {
+    throw new Error(`ไม่พบอุปกรณ์รหัส ${id}`);
   }
-  return items.map((it) =>
-    it.id === id ? { id: it.id, name: it.name, status: "available" } : it,
-  );
+
+  if (target.status !== "borrowed") {
+    throw new Error(`อุปกรณ์รหัส ${id} ไม่ได้ถูกยืมอยู่`);
+  }
+
+  return items.map((item) => {
+    if (item.id !== id) {
+      return item;
+    }
+
+    return {
+      id: item.id,
+      name: item.name,
+      status: "available",
+    };
+  });
 }
 
-/** เพิ่ม: ตัดช่องว่างหน้าหลังชื่อให้ ชื่อว่างจะ throw */
+// ---------- CP4 ----------
+
+/**
+ * คืน array ใหม่ที่มีอุปกรณ์ชิ้นใหม่ต่อท้าย status เป็น "available"
+ * - ตัดช่องว่างหน้าหลังชื่อ (trim) ถ้าเหลือชื่อว่างให้ throw
+ * - id = id ที่มากที่สุดในรายการ + 1 (รายการว่างได้ id 1)
+ *   ระวัง: items.length + 1 ได้ id ซ้ำ หลังลบรายการกลางออก
+ */
 export function addItem(items: readonly Equipment[], name: string): Equipment[] {
-  const trimmed = name.trim();
-  if (trimmed === "") throw new Error("กรุณากรอกชื่ออุปกรณ์");
-  const id = Math.max(0, ...items.map((item) => item.id)) + 1;
-  return [...items, { id, name: trimmed, status: "available" }];
+  const trimmedName = name.trim();
+  if (trimmedName.length === 0) {
+    throw new Error("ชื่ออุปกรณ์ห้ามว่าง");
+  }
+
+  const maxId = items.reduce((max, item) => (item.id > max ? item.id : max), 0);
+  const newItem: Equipment = {
+    id: maxId + 1,
+    name: trimmedName,
+    status: "available",
+  };
+
+  return [...items, newItem];
 }
 
-/** ลบ: ไม่ throw */
+
 export function removeItem(items: readonly Equipment[], id: number): Equipment[] {
+  const target = items.find((item) => item.id === id);
+  if (target === undefined) {
+    throw new Error(`ไม่พบอุปกรณ์รหัส ${id}`);
+  }
+
   return items.filter((item) => item.id !== id);
 }
